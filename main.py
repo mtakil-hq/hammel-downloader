@@ -328,7 +328,7 @@ def _download_locked(payload, url, background_tasks):
         "outtmpl": out_template,
         "socket_timeout": 30,
         "max_filesize": MAX_FILESIZE_BYTES,
-        "match_filter": yt_dlp.utils.match_filter_func(f"duration <= {MAX_VIDEO_DURATION_SEC}"),
+        "match_filter": lambda info, *, incomplete: None if not info.get("duration") or info["duration"] <= MAX_VIDEO_DURATION_SEC else "duration too long",
         "restrictfilenames": True,
     }
 
