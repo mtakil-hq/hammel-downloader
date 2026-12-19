@@ -199,7 +199,7 @@ def extract_video_info(url: str) -> dict[str, Any]:
         "skip_download": True,
         "socket_timeout": 20,
         "extract_flat": False,
-        "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
+        "extractor_args": {"youtube": {"player_client": ["tv_embedded", "mweb", "web_safari", "android_vr", "ios", "web"]}},
     }
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -325,7 +325,7 @@ def _download_locked(payload, url, background_tasks):
         "max_filesize": MAX_FILESIZE_BYTES,
         "match_filter": lambda info, *, incomplete: None if not info.get("duration") or info["duration"] <= MAX_VIDEO_DURATION_SEC else "duration too long",
         "restrictfilenames": True,
-        "extractor_args": {"youtube": {"player_client": ["android", "ios", "web"]}},
+        "extractor_args": {"youtube": {"player_client": ["tv_embedded", "mweb", "web_safari", "android_vr", "ios", "web"]}},
     }
 
     if payload.format_type == "audio":
