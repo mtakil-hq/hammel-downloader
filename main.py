@@ -253,28 +253,22 @@ def extract_video_info(url: str) -> dict[str, Any]:
                     "score": score,
                 }
 
-    sorted_heights = sorted(formats_by_height.keys(), reverse=True)
-    video_formats = [
-        {
-            "height": formats_by_height[h]["height"],
-            "label": formats_by_height[h]["label"],
-            "ext": formats_by_height[h]["ext"],
-            "size": formats_by_height[h]["size"],
-            "type": "video",
-        }
-        for h in sorted_heights[:6]
-    ]
-
-    if not video_formats:
-        video_formats.append(
-            {
-                "height": 720,
-                "label": "أفضل جودة",
+    # سلم جودات كامل لحد أعلى جودة متاحة، عشان المستخدم يختار براحته
+    ladder = [2160, 1440, 1080, 720, 480, 360, 240, 144]
+    max_h = max(formats_by_height.keys()) if formats_by_height else 720
+    video_formats = []
+    for h in ladder:
+        if h <= max_h:
+            src = formats_by_height.get(h) or {}
+            video_formats.append({
+                "height": h,
+                "label": f"{h}p",
                 "ext": "MP4",
-                "size": None,
+                "size": src.get("size"),
                 "type": "video",
-            }
-        )
+            })
+    if not video_formats:
+        video_formats.append({"height": 720, "label": "أفضل جودة", "ext": "MP4", "size": None, "type": "video"})
 
     return {
         "title": info.get("title") or "فيديو بدون عنوان",
