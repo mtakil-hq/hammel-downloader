@@ -22,7 +22,9 @@ from urllib.parse import urlparse
 import yt_dlp
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+import json as _json
+import urllib.request as _urlreq
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -283,6 +285,19 @@ def extract_video_info(url: str) -> dict[str, Any]:
     }
 
 
+
+FALLBACK_BASE = os.getenv("FALLBACK_BASE", "https://hammel-downloader-production.up.railway.app").rstrip("/")
+
+def _is_youtube(url: str) -> bool:
+    return any(d in url for d in ("youtube.com", "youtu.be"))
+
+def _fallback(path: str, payload: dict):
+    """لو يوتيوب حظر عنوان الخادم ده، جرّب الخادم الاحتياطي بعنوان مختلف."""
+    req = _urlreq.Request(FALLBACK_BASE + path, data=_json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "x-hammel-fallback": "1"}, method="POST")
+    with _urlreq.urlopen(req, timeout=300) as r:
+        return r.status, r.headers.get_content_type(), r.read(), r.headers.get("Content-Disposition")
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "app": "حمّل"}
@@ -292,7 +307,16 @@ def health() -> dict[str, str]:
 def get_info(payload: UrlRequest, request: Request) -> JSONResponse:
     check_rate_limit(request)
     url = validate_url(payload.url)
-    data = extract_video_info(url)
+    try:
+        data = extract_video_info(url)
+    except HTTPException:
+        if _is_youtube(url) and not request.headers.get("x-hammel-fallback"):
+            try:
+                status, ctype, body, _ = _fallback("/api/info", {"url": url})
+                return Response(content=body, status_code=status, media_type=ctype)
+            except Exception:
+                pass
+        raise
     return JSONResponse(content=data)
 
 
@@ -308,6 +332,15 @@ def download_video(
         raise HTTPException(status_code=503, detail="الخادم مشغول حالياً، حاول بعد قليل.")
     try:
         return _download_locked(payload, url, background_tasks)
+    except HTTPException:
+        if _is_youtube(url) and not request.headers.get("x-hammel-fallback"):
+            try:
+                status, ctype, body, disp = _fallback("/api/download", payload.model_dump())
+                headers = {"Content-Disposition": disp} if disp else {}
+                return Response(content=body, status_code=status, media_type=ctype, headers=headers)
+            except Exception:
+                pass
+        raise
     finally:
         _download_slots.release()
 
