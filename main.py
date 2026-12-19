@@ -295,8 +295,11 @@ def _fallback(path: str, payload: dict):
     """لو يوتيوب حظر عنوان الخادم ده، جرّب الخادم الاحتياطي بعنوان مختلف."""
     req = _urlreq.Request(FALLBACK_BASE + path, data=_json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "x-hammel-fallback": "1"}, method="POST")
-    with _urlreq.urlopen(req, timeout=300) as r:
-        return r.status, r.headers.get_content_type(), r.read(), r.headers.get("Content-Disposition")
+    try:
+        with _urlreq.urlopen(req, timeout=300) as r:
+            return r.status, r.headers.get_content_type(), r.read(), r.headers.get("Content-Disposition")
+    except _urlreq.HTTPError as e:
+        return e.code, e.headers.get_content_type(), e.read(), e.headers.get("Content-Disposition")
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
@@ -395,7 +398,7 @@ def _download_locked(payload, url, background_tasks):
         ydl_opts = {
             **common_opts,
             "format": fmt_selector,
-            "merge_output_format": "mp4",
+            **({"merge_output_format": "mp4"} if shutil.which("ffmpeg") else {}),
         }
         target_ext = "mp4"
         media_type = "video/mp4"
