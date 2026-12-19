@@ -303,6 +303,10 @@ def health() -> dict[str, str]:
     return {"status": "ok", "app": "حمّل"}
 
 
+@app.get("/api/debug")
+def debug_echo(request: Request):
+    return {"path": request.url.path}
+
 @app.post("/api/info")
 def get_info(payload: UrlRequest, request: Request) -> JSONResponse:
     check_rate_limit(request)
