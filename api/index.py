@@ -1,5 +1,3 @@
-from fastapi import FastAPI, Request
-app = FastAPI()
-@app.api_route("/{path:path}", methods=["GET","POST"])
-def echo(path: str, request: Request):
-    return {"path": path, "url": str(request.url)}
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from main import app
