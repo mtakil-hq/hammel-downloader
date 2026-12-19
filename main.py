@@ -286,7 +286,7 @@ def extract_video_info(url: str) -> dict[str, Any]:
 
 
 
-FALLBACK_BASE = os.getenv("FALLBACK_BASE", "https://hammel-downloader-production.up.railway.app").rstrip("/")
+FALLBACK_BASE = os.getenv("FALLBACK_BASE", "https://hammel-downloader.vercel.app").rstrip("/")
 
 def _is_youtube(url: str) -> bool:
     return any(d in url for d in ("youtube.com", "youtu.be"))
@@ -380,7 +380,9 @@ def _download_locked(payload, url, background_tasks):
         target_ext = "mp3"
         media_type = "audio/mpeg"
     else:
-        if payload.height:
+        if payload.height and not shutil.which("ffmpeg"):
+            fmt_selector = f"best[height<={payload.height}][ext=mp4]/best[height<={payload.height}]/best"
+        elif payload.height:
             fmt_selector = (
                 f"bestvideo[height<={payload.height}][ext=mp4]+bestaudio[ext=m4a]/"
                 f"bestvideo[height<={payload.height}]+bestaudio/"
