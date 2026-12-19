@@ -61,9 +61,9 @@ ALLOWED_DOMAINS = (
 
 # إعدادات الحماية والحدود
 RATE_LIMIT_WINDOW_SEC = int(os.getenv("RATE_LIMIT_WINDOW_SEC", "60"))
-RATE_LIMIT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "20"))
-MAX_VIDEO_DURATION_SEC = int(os.getenv("MAX_VIDEO_DURATION_SEC", "3600"))  # ساعة كحد أقصى
-MAX_FILESIZE_BYTES = int(os.getenv("MAX_FILESIZE_BYTES", str(500 * 1024 * 1024)))  # 500MB
+RATE_LIMIT_MAX_REQUESTS = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "60"))
+MAX_VIDEO_DURATION_SEC = int(os.getenv("MAX_VIDEO_DURATION_SEC", "10800"))  # ساعة كحد أقصى
+MAX_FILESIZE_BYTES = int(os.getenv("MAX_FILESIZE_BYTES", str(2 * 1024 * 1024 * 1024)))  # 500MB
 
 _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 _download_slots = threading.BoundedSemaphore(int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "2")))
