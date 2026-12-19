@@ -762,6 +762,19 @@
           `hammel_video.${ext}`
         );
 
+        // زر حفظ في الصور (آيفون): مشاركة الملف تفتح "حفظ الفيديو" في الصور
+        const file = new File([blob], filename, { type: blob.type || "video/mp4" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          const saveBtn = document.createElement("button");
+          saveBtn.textContent = "📱 حفظ في الصور";
+          saveBtn.style.cssText = "display:block;margin:12px auto;padding:12px 24px;font-size:17px;border-radius:12px;border:none;cursor:pointer;background:#22c55e;color:#fff;font-weight:bold";
+          saveBtn.onclick = async () => {
+            try { await navigator.share({ files: [file], title: filename }); }
+            catch (e) { if (e.name !== "AbortError") showError("تعذر الحفظ في الصور."); }
+          };
+          dlNote.after(saveBtn);
+          dlNote.textContent = "الملف جاهز! دوس حفظ في الصور، أو هيتنزل في الملفات.";
+        }
         const downloadUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = downloadUrl;
