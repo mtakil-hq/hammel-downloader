@@ -201,7 +201,8 @@ def extract_video_info(url: str) -> dict[str, Any]:
         "skip_download": True,
         "socket_timeout": 20,
         "extract_flat": False,
-        "extractor_args": {"youtube": {"player_client": ["tv_embedded", "mweb", "web_safari", "android_vr", "ios", "web"]}},
+        **({"js_runtimes": {"node": {}}} if shutil.which("node") else {}),
+        "extractor_args": {"youtube": {"player_client": ["mweb", "tv", "web_safari", "android_vr", "ios", "web"]}},
     }
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -286,20 +287,42 @@ def extract_video_info(url: str) -> dict[str, Any]:
 
 
 
-FALLBACK_BASE = os.getenv("FALLBACK_BASE", "https://hammel-downloader.vercel.app").rstrip("/")
+# كل السيرفرات الشغالة، بالترتيب. لو يوتيوب حظر عنوان سيرفر،
+# الطلب بيتنقل للسيرفر اللي بعده لحد ما واحد ينجح.
+FALLBACK_BASES = [
+    b.strip().rstrip("/") for b in os.getenv(
+        "FALLBACK_BASES",
+        "https://hammel-downloader-production.up.railway.app,"
+        "https://hammel-downloader.apps.zeprun.dev,"
+        "https://hammel-downloader.vercel.app",
+    ).split(",") if b.strip()
+]
 
 def _is_youtube(url: str) -> bool:
     return any(d in url for d in ("youtube.com", "youtu.be"))
 
-def _fallback(path: str, payload: dict):
-    """لو يوتيوب حظر عنوان الخادم ده، جرّب الخادم الاحتياطي بعنوان مختلف."""
-    req = _urlreq.Request(FALLBACK_BASE + path, data=_json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "x-hammel-fallback": "1"}, method="POST")
-    try:
-        with _urlreq.urlopen(req, timeout=300) as r:
-            return r.status, r.headers.get_content_type(), r.read(), r.headers.get("Content-Disposition")
-    except _urlreq.HTTPError as e:
-        return e.code, e.headers.get_content_type(), e.read(), e.headers.get("Content-Disposition")
+def _fallback(path: str, payload: dict, request: Request):
+    """جرّب باقي السيرفرات واحد واحد. يرجع أول نجاح، أو None لو كلهم فشلوا."""
+    tried = {h.strip() for h in request.headers.get("x-hammel-tried", "").split(",") if h.strip()}
+    self_host = request.headers.get("host", "").split(":")[0]
+    if self_host:
+        tried.add(self_host)
+    timeout = 90 if path == "/api/info" else 300
+    for base in FALLBACK_BASES:
+        host = urlparse(base).netloc or ""
+        if host in tried:
+            continue
+        req = _urlreq.Request(base + path, data=_json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json",
+                     "x-hammel-tried": ",".join(sorted(tried))}, method="POST")
+        try:
+            with _urlreq.urlopen(req, timeout=timeout) as r:
+                if r.status == 200:
+                    return r.status, r.headers.get_content_type(), r.read(), r.headers.get("Content-Disposition")
+        except Exception:
+            pass
+        tried.add(host)
+    return None
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
@@ -317,12 +340,11 @@ def get_info(payload: UrlRequest, request: Request) -> JSONResponse:
     try:
         data = extract_video_info(url)
     except HTTPException:
-        if _is_youtube(url) and not request.headers.get("x-hammel-fallback"):
-            try:
-                status, ctype, body, _ = _fallback("/api/info", {"url": url})
+        if _is_youtube(url):
+            got = _fallback("/api/info", {"url": url}, request)
+            if got:
+                status, ctype, body, _ = got
                 return Response(content=body, status_code=status, media_type=ctype)
-            except Exception:
-                pass
         raise
     return JSONResponse(content=data)
 
@@ -340,13 +362,12 @@ def download_video(
     try:
         return _download_locked(payload, url, background_tasks)
     except HTTPException:
-        if _is_youtube(url) and not request.headers.get("x-hammel-fallback"):
-            try:
-                status, ctype, body, disp = _fallback("/api/download", payload.model_dump())
+        if _is_youtube(url):
+            got = _fallback("/api/download", payload.model_dump(), request)
+            if got:
+                status, ctype, body, disp = got
                 headers = {"Content-Disposition": disp} if disp else {}
                 return Response(content=body, status_code=status, media_type=ctype, headers=headers)
-            except Exception:
-                pass
         raise
     finally:
         _download_slots.release()
@@ -365,7 +386,8 @@ def _download_locked(payload, url, background_tasks):
         "max_filesize": MAX_FILESIZE_BYTES,
         "match_filter": lambda info, *, incomplete: None if not info.get("duration") or info["duration"] <= MAX_VIDEO_DURATION_SEC else "duration too long",
         "restrictfilenames": True,
-        "extractor_args": {"youtube": {"player_client": ["tv_embedded", "mweb", "web_safari", "android_vr", "ios", "web"]}},
+        **({"js_runtimes": {"node": {}}} if shutil.which("node") else {}),
+        "extractor_args": {"youtube": {"player_client": ["mweb", "tv", "web_safari", "android_vr", "ios", "web"]}},
     }
 
     if payload.format_type == "audio":
